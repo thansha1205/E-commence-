@@ -1,0 +1,9 @@
+pandas
+numpy
+plotly
+streamlit
+statsmodels
+mlxtend
+lifetimes
+openpyxl
+pytest
