@@ -180,7 +180,7 @@ def clean_table(
     key_columns = list(dict.fromkeys(key_columns))
     key_missing = frame[key_columns].isna().any(axis=1) if key_columns else pd.Series(False, index=frame.index)
     reasons = pd.Series("", index=frame.index, dtype="string")
-    if key_columns:
+    if key_columns and key_missing.any():
         reasons.loc[key_missing] = "missing key field(s): " + frame.loc[key_missing, key_columns].isna().apply(lambda row: ", ".join(row.index[row].astype(str)), axis=1)
     quarantine = frame.loc[key_missing].copy()
     quarantine["_quarantine_reason"] = reasons.loc[key_missing]
@@ -211,7 +211,11 @@ def clean_table(
             strategy = "retain and identify in missing_fields"
         steps.append({"step": f"Missing values: {col}", "before": len(frame), "after": len(frame), "removed": 0, "detail": f"{missing_count} nulls in clean rows; strategy: {strategy}."})
     frame["has_missing_values"] = frame.isna().any(axis=1)
-    frame["missing_fields"] = frame.apply(lambda row: ", ".join(str(col) for col in frame.columns if pd.isna(row[col])), axis=1)
+    frame["missing_fields"] = (
+        pd.Series("", index=frame.index, dtype="string")
+        if frame.empty
+        else frame.apply(lambda row: ", ".join(str(col) for col in frame.columns if pd.isna(row[col])), axis=1)
+    )
     frame["date_parse_error_flag"] = False
     for col, error_mask in date_error_masks.items():
         frame["date_parse_error_flag"] |= error_mask.reindex(frame.index, fill_value=False)

@@ -1,47 +1,50 @@
 """Delivery performance dashboard page with shared filter dimensions."""
 
+from pathlib import Path
+import sys
+
 import streamlit as st
 
+_ROOT_DIR = Path(__file__).resolve().parents[2]
+if str(_ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(_ROOT_DIR))
+
 from src.analysis.delivery import analyze_delivery
-from src.dashboard import filter_options, filter_sales
+from dashboard.ui import (
+    apply_theme,
+    load_data_with_sidebar_upload,
+    render_chart,
+    render_filter_status,
+    render_hero,
+    render_insights,
+    render_section,
+    render_sidebar_filters,
+    render_table,
+)
 
 
 st.set_page_config(page_title="Delivery | E-commerce Dashboard", page_icon="🚚", layout="wide")
-from dashboard.ui import apply_theme, load_dashboard_cached, render_chart, render_table
 apply_theme()
 
+render_hero(
+    "LOGISTICS & FULFILLMENT",
+    "Delivery Performance",
+    "Track shipping lead times, late-delivery rates, regional speed, and customer review correlation.",
+)
 
-def load_data():
-    """Load cached source data for the Delivery page."""
-    return load_dashboard_cached()
-
-
-st.title("Delivery")
 try:
-    data = load_data()
+    data, source_label = load_data_with_sidebar_upload()
 except (FileNotFoundError, ValueError) as exc:
     st.error(f"Could not load sales data: {exc}")
     st.stop()
 
 if data.empty:
-    st.info("No sales data found. Add source files under data/raw or data/processed.")
+    st.info("No sales data found. Upload a dataset in the sidebar or add files under data/raw or data/processed.")
     st.stop()
 
-options = filter_options(data)
-with st.sidebar:
-    st.header("Filters")
-    if options["date_min"] is not None:
-        chosen_dates = st.date_input("Date range", value=(options["date_min"], options["date_max"]), min_value=options["date_min"], max_value=options["date_max"])
-        date_range = tuple(chosen_dates) if isinstance(chosen_dates, (tuple, list)) and len(chosen_dates) == 2 else None
-    else:
-        st.caption("No usable order dates found.")
-        date_range = None
-    categories = st.multiselect("Category", options["categories"])
-    region_levels = options["available_region_levels"]
-    region_level = st.selectbox("Region level", region_levels, format_func=str.title) if region_levels else None
-    regions = st.multiselect("Region", options["regions"].get(region_level, [])) if region_level else []
+filtered, options, date_range, categories, region_level, regions = render_sidebar_filters(data)
+render_filter_status(len(data), len(filtered), source_label, date_range, options, categories, region_level, regions)
 
-filtered = filter_sales(data, date_range, categories, region_level, regions)
 if filtered.empty:
     st.info("No sales match the selected filters. Adjust the date, category, or region filters.")
     st.stop()
@@ -57,10 +60,10 @@ if not delivery_days:
     st.info("No completed orders with valid delivery dates match the selected filters.")
     st.stop()
 
-st.subheader("Delivery time distribution")
+render_section("Delivery time distribution", "Share of fulfilled orders across transit-day buckets.")
 render_chart(analysis["charts"]["distribution"])
 
-st.subheader("Average delivery days by region and category")
+render_section("Average delivery days by region and category", "Compare fulfillment speed across geographies and product categories.")
 available_breakdowns = []
 for level in ("state", "country", "city"):
     if level in analysis["by_region"]:
@@ -76,7 +79,7 @@ if available_breakdowns:
 else:
     st.info("No region or category fields are available for delivery breakdowns.")
 
-st.subheader("Late deliveries")
+render_section("Late deliveries", "Orders delivered past their estimated delivery date.")
 late = analysis["late"]
 if late["available"]:
     st.metric("Late delivery share", f"{late['late_share']:.1%}", help="Delivered after the estimated date; only orders with both actual and estimated dates are counted.")
@@ -90,7 +93,7 @@ if late["available"]:
 else:
     st.info("Late-delivery share is unavailable because the data has no estimated delivery date field.")
 
-st.subheader("Delivery time and review score")
+render_section("Delivery time and review score", "Relationship between shipping speed and customer satisfaction ratings.")
 review = analysis["review"]
 if review["available"]:
     render_chart(analysis["charts"]["rating_by_delivery"])
@@ -102,6 +105,5 @@ if review["available"]:
 else:
     st.info("Review-score analysis is unavailable because no rating field is present.")
 
-st.subheader("Insights")
-for insight in analysis["insights"]:
-    st.write(f"• {insight}")
+render_section("Key takeaways")
+render_insights(analysis["insights"])

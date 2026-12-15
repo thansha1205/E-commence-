@@ -1,4 +1,13 @@
 data/raw/
 data/processed/
 venv/
+.venv/
+build/
+build-single/
+build-single-2/
+build-single-3/
+dist/
+ECommerceSalesDashboard-Windows.zip
+ECommerceSalesDashboard-Windows/
+ECommerceSalesDashboard.spec
 __pycache__/

@@ -80,7 +80,11 @@ def monthly_customer_metrics(data: pd.DataFrame) -> pd.DataFrame:
                  .agg(customer_type=("customer_type", "first"), revenue=("revenue", "sum")))
     counts = customers.pivot_table(index="period", columns="customer_type", values="customer_id", aggfunc="nunique", fill_value=0)
     revenue = customers.pivot_table(index="period", columns="customer_type", values="revenue", aggfunc="sum", fill_value=0)
-    result = pd.DataFrame(index=pd.period_range(orders["period"].min(), orders["period"].max(), freq="M", name="period"))
+    date_col = next((c for c in ("order_date", "date", "order_timestamp") if c in data.columns), None)
+    all_periods = pd.to_datetime(data[date_col], errors="coerce").dropna().dt.to_period("M") if date_col else orders["period"]
+    start_period = min(orders["period"].min(), all_periods.min()) if len(all_periods) else orders["period"].min()
+    end_period = max(orders["period"].max(), all_periods.max()) if len(all_periods) else orders["period"].max()
+    result = pd.DataFrame(index=pd.period_range(start_period, end_period, freq="M", name="period"))
     for kind in ("new", "repeat"):
         result[f"{kind}_customers"] = counts[kind].reindex(result.index, fill_value=0) if kind in counts else 0
         result[f"{kind}_revenue"] = revenue[kind].reindex(result.index, fill_value=0) if kind in revenue else 0.0

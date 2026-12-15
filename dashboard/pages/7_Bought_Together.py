@@ -1,47 +1,48 @@
 """Bought-together recommendations from valid multi-item orders."""
 
+from pathlib import Path
+import sys
+
 import streamlit as st
 
+_ROOT_DIR = Path(__file__).resolve().parents[2]
+if str(_ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(_ROOT_DIR))
+
 from src.basket import associated_products, association_rule_results, product_options
-from src.dashboard import filter_options, filter_sales
+from dashboard.ui import (
+    apply_theme,
+    load_data_with_sidebar_upload,
+    render_filter_status,
+    render_hero,
+    render_section,
+    render_sidebar_filters,
+    render_table,
+)
 
 
 st.set_page_config(page_title="Bought Together | E-commerce Dashboard", page_icon="🛍️", layout="wide")
-from dashboard.ui import apply_theme, load_dashboard_cached, render_table
 apply_theme()
 
+render_hero(
+    "MARKET BASKET ANALYSIS",
+    "Frequently Bought Together",
+    "Discover cross-sell product bundles using Apriori association rules ranked by lift.",
+)
 
-def load_data():
-    """Load cached source data for Bought Together."""
-    return load_dashboard_cached()
-
-
-st.title("Bought Together")
 try:
-    data = load_data()
+    data, source_label = load_data_with_sidebar_upload()
 except (FileNotFoundError, ValueError) as exc:
     st.error(f"Could not load sales data: {exc}")
     st.stop()
 
 if data.empty:
-    st.info("No sales data found. Add source files under data/raw or data/processed.")
+    st.info("No sales data found. Upload a dataset in the sidebar or add files under data/raw or data/processed.")
     st.stop()
 
-options = filter_options(data)
-with st.sidebar:
-    st.header("Filters")
-    if options["date_min"] is not None:
-        chosen_dates = st.date_input("Date range", value=(options["date_min"], options["date_max"]), min_value=options["date_min"], max_value=options["date_max"])
-        date_range = tuple(chosen_dates) if isinstance(chosen_dates, (tuple, list)) and len(chosen_dates) == 2 else None
-    else:
-        st.caption("No usable order dates found.")
-        date_range = None
-    categories = st.multiselect("Category", options["categories"])
-    region_levels = options["available_region_levels"]
-    region_level = st.selectbox("Region level", region_levels, format_func=str.title) if region_levels else None
-    regions = st.multiselect("Region", options["regions"].get(region_level, [])) if region_level else []
+filtered, options, date_range, categories, region_level, regions = render_sidebar_filters(data)
+render_filter_status(len(data), len(filtered), source_label, date_range, options, categories, region_level, regions)
 
-filtered = filter_sales(data, date_range, categories, region_level, regions)
 if filtered.empty:
     st.info("No sales match the selected filters. Adjust the date, category, or region filters.")
     st.stop()
@@ -61,6 +62,7 @@ if not choices:
     st.info("No valid orders with two or more distinct products are available for association analysis.")
     st.stop()
 
+render_section("Product affinity lookup", "Select a product to view its strongest co-purchase recommendations.")
 selected_label = st.selectbox("Choose a product", list(choices))
 selected_product = choices[selected_label]
 recommendations = associated_products(results, selected_product, n=10)
@@ -68,7 +70,7 @@ recommendations = associated_products(results, selected_product, n=10)
 if recommendations.empty:
     st.info("No associations met the current support and confidence thresholds for this product.")
 else:
-    st.subheader(f"Top products associated with {selected_label}")
+    render_section(f"Top products associated with {selected_label}")
     render_table(recommendations, column_config={
         "support": st.column_config.NumberColumn(format="percent"),
         "confidence": st.column_config.NumberColumn(format="percent"),

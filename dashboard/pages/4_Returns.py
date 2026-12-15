@@ -1,47 +1,51 @@
 """Cancellation and returns dashboard using shared dashboard filters."""
 
+from pathlib import Path
+import sys
+
 import streamlit as st
 
+_ROOT_DIR = Path(__file__).resolve().parents[2]
+if str(_ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(_ROOT_DIR))
+
 from src.analysis.returns import analyze_returns
-from src.dashboard import filter_options, filter_sales
+from dashboard.ui import (
+    apply_theme,
+    load_data_with_sidebar_upload,
+    render_chart,
+    render_filter_status,
+    render_hero,
+    render_insights,
+    render_kpi_grid,
+    render_section,
+    render_sidebar_filters,
+    render_table,
+)
 
 
 st.set_page_config(page_title="Returns | E-commerce Dashboard", page_icon="↩️", layout="wide")
-from dashboard.ui import apply_theme, load_dashboard_cached, render_chart, render_table
 apply_theme()
 
+render_hero(
+    "ORDER QUALITY & LOSS",
+    "Cancellations & Returns",
+    "Monitor cancellation rates, return rates, and associated revenue loss across categories and regions.",
+)
 
-def load_data():
-    """Load cached source data for the Returns page."""
-    return load_dashboard_cached()
-
-
-st.title("Cancellations and returns")
 try:
-    data = load_data()
+    data, source_label = load_data_with_sidebar_upload()
 except (FileNotFoundError, ValueError) as exc:
     st.error(f"Could not load sales data: {exc}")
     st.stop()
 
 if data.empty:
-    st.info("No sales data found. Add source files under data/raw or data/processed.")
+    st.info("No sales data found. Upload a dataset in the sidebar or add files under data/raw or data/processed.")
     st.stop()
 
-options = filter_options(data)
-with st.sidebar:
-    st.header("Filters")
-    if options["date_min"] is not None:
-        chosen_dates = st.date_input("Date range", value=(options["date_min"], options["date_max"]), min_value=options["date_min"], max_value=options["date_max"])
-        date_range = tuple(chosen_dates) if isinstance(chosen_dates, (tuple, list)) and len(chosen_dates) == 2 else None
-    else:
-        st.caption("No usable order dates found.")
-        date_range = None
-    categories_filter = st.multiselect("Category", options["categories"])
-    region_levels = options["available_region_levels"]
-    region_level = st.selectbox("Region level", region_levels, format_func=str.title) if region_levels else None
-    regions_filter = st.multiselect("Region", options["regions"].get(region_level, [])) if region_level else []
+filtered, options, date_range, categories_filter, region_level, regions_filter = render_sidebar_filters(data)
+render_filter_status(len(data), len(filtered), source_label, date_range, options, categories_filter, region_level, regions_filter)
 
-filtered = filter_sales(data, date_range, categories_filter, region_level, regions_filter)
 if filtered.empty:
     st.info("No sales match the selected filters. Adjust the date, category, or region filters.")
     st.stop()
@@ -52,15 +56,32 @@ except (ValueError, KeyError) as exc:
     st.info(f"Cancellation and return analysis is unavailable for these records: {exc}")
     st.stop()
 
-st.caption("Rates use distinct orders. Cancellation rate = cancelled ÷ non-failed orders; return rate = returned ÷ non-failed, non-cancelled orders. Revenue lost is the recorded revenue on cancelled or returned orders. No PROJECT_DETAILS.md was present in the repository, so these definitions are used until the project definitions are available.")
+st.caption("Rates use distinct orders. Cancellation rate = cancelled ÷ non-failed orders; return rate = returned ÷ non-failed, non-cancelled orders. Revenue lost is the recorded revenue on cancelled or returned orders.")
 overall = analysis["overall"]
-cards = st.columns(4)
-cards[0].metric("Cancellation rate", f"{overall['cancellation_rate']:.1%}")
-cards[1].metric("Return rate", f"{overall['return_rate']:.1%}")
-cards[2].metric("Cancelled revenue lost", f"{overall['cancellation_revenue_lost']:,.2f}")
-cards[3].metric("Returned revenue lost", f"{overall['return_revenue_lost']:,.2f}")
+render_kpi_grid([
+    {
+        "label": "Cancellation Rate",
+        "value": f"{overall['cancellation_rate']:.1%}",
+        "accent": "#F59E0B",
+    },
+    {
+        "label": "Return Rate",
+        "value": f"{overall['return_rate']:.1%}",
+        "accent": "#EC4899",
+    },
+    {
+        "label": "Cancelled Revenue Lost",
+        "value": f"₹{overall['cancellation_revenue_lost']:,.2f}",
+        "accent": "#2563EB",
+    },
+    {
+        "label": "Returned Revenue Lost",
+        "value": f"₹{overall['return_revenue_lost']:,.2f}",
+        "accent": "#0EA5E9",
+    },
+])
 
-st.subheader("Monthly rates and revenue lost")
+render_section("Monthly rates and revenue lost", "Track monthly fluctuations in cancellations, returns, and lost order value.")
 if analysis["monthly"].empty:
     st.info("Monthly analysis is unavailable because no usable order dates were found.")
 else:
@@ -69,13 +90,13 @@ else:
     render_chart(analysis["charts"]["revenue_lost"], area=right)
     render_table(analysis["monthly"])
 
-st.subheader("By category")
+render_section("By category", "Identify product categories driving cancellations or returns.")
 if analysis["categories"].empty:
     st.info("No category field is available for this selection.")
 else:
     render_table(analysis["categories"])
 
-st.subheader("By region")
+render_section("By region", "Compare cancellation and return rates across markets.")
 if analysis["regions"]:
     region_tabs = st.tabs([level.title() for level in analysis["regions"]])
     for tab, (level, table) in zip(region_tabs, analysis["regions"].items()):
@@ -84,6 +105,5 @@ if analysis["regions"]:
 else:
     st.info("No city, state, or country fields are available for this selection.")
 
-st.subheader("Insights")
-for insight in analysis["insights"]:
-    st.write(f"• {insight}")
+render_section("Key takeaways")
+render_insights(analysis["insights"])

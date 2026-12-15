@@ -68,7 +68,7 @@ def _orders(data: pd.DataFrame) -> pd.DataFrame:
     orders["delivery_days"] = (orders["delivery_date"] - orders["order_date"]).dt.total_seconds() / 86400
     orders.loc[orders["delivery_days"] < 0, "delivery_days"] = pd.NA
     if estimate_col:
-        orders["is_late"] = orders["delivery_date"].gt(orders["estimated_date"])
+        orders["is_late"] = orders["delivery_date"].gt(orders["estimated_date"]).astype("boolean")
         orders.loc[orders["delivery_date"].isna() | orders["estimated_date"].isna(), "is_late"] = pd.NA
     return orders
 
