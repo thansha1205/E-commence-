@@ -17,13 +17,14 @@ if ($LASTEXITCODE -ne 0) {
     --noconfirm `
     --clean `
     --onefile `
-    --workpath build-single-3 `
+    --workpath build-single-5 `
     --windowed `
     --name ECommerceSalesDashboard `
     --collect-all streamlit `
     --collect-data streamlit `
     --add-data "dashboard;dashboard" `
     --add-data "src;src" `
+    --add-data "data;data" `
     --add-data ".streamlit;.streamlit" `
     launcher.py
 
